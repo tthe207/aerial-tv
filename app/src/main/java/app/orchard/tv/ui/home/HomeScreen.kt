@@ -317,9 +317,11 @@ fun HomeScreen(
     val focusedIndex = apps.indexOfFirst { it.key == focusedKey }
     val columns = AerialSettings.homeColumns
     val focusedRow = if (pillFocused || focusedIndex < 0) 0 else focusedIndex / columns
-    // Kids mode's lock covers Home: nothing under it takes focus.
+    // Kids mode's lock shows only as a small status badge on Home until an app is clicked.
     val kidsLock = if (Restricted.active) Restricted.lock else null
-    val gridEnabled = overlay == Overlay.None && kidsLock == null
+    var kidsLockPromptOpen by remember { mutableStateOf(false) }
+    val kidsLockVisible = kidsLock != null && kidsLockPromptOpen
+    val gridEnabled = overlay == Overlay.None && !kidsLockVisible
 
     // The aerial wallpaper's film, and how far it shows through.
     val filmCover = remember { Animatable(0f) }
@@ -445,8 +447,8 @@ fun HomeScreen(
     }
 
     // First focus once the apps are in; afterwards, put focus back wherever it was when an overlay closes.
-    LaunchedEffect(vm.loaded, overlay) {
-        if (!vm.loaded || overlay != Overlay.None) return@LaunchedEffect
+    LaunchedEffect(vm.loaded, overlay, kidsLockVisible) {
+        if (!vm.loaded || overlay != Overlay.None || kidsLockVisible) return@LaunchedEffect
         withFrameNanos { }
         val wanted = focusAfterOverlay
         focusAfterOverlay = null
@@ -487,7 +489,7 @@ fun HomeScreen(
         }
     }
 
-    BackHandler(enabled = overlay == Overlay.None && moving == null) {
+    BackHandler(enabled = overlay == Overlay.None && moving == null && !kidsLockVisible) {
         // tvOS: Back from inside the grid returns to the top row; Back on the top row starts the
         // screensaver. A grid scrolled by touch counts as being inside it.
         val scrolled = dragged && scroll.value > 1f
@@ -525,7 +527,7 @@ fun HomeScreen(
                 if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 when (e.nativeKeyEvent.keyCode) {
                     NativeKeyEvent.KEYCODE_MENU -> {
-                        if (kidsLock != null) return@onPreviewKeyEvent true
+                        if (kidsLockVisible) return@onPreviewKeyEvent true
                         // On an app tile, Menu opens that app's menu (AppTile): remotes whose held
                         // OK never reads as held had no other way to it (issue #28). Control
                         // Center stays one press up, on the status pill, where Menu still opens it.
@@ -865,8 +867,15 @@ fun HomeScreen(
                                 val mover = moving
                                 if (mover == null) {
                                     val folder = app.folder
-                                    if (folder == null) onLaunch(app, bounds)
-                                    else {
+                                    if (folder == null) {
+                                        if (kidsLock != null) {
+                                            focusAfterOverlay = app.key
+                                            indexAfterOverlay = index
+                                            kidsLockPromptOpen = true
+                                        } else {
+                                            onLaunch(app, bounds)
+                                        }
+                                    } else {
                                         // Closing the folder comes back to its tile.
                                         focusAfterOverlay = app.key
                                         indexAfterOverlay = index
@@ -946,6 +955,7 @@ fun HomeScreen(
                 now = now,
                 network = vm.network,
                 showTime = if (dragged) pastShelf else inGrid,
+                kidsLock = kidsLock,
                 enabled = gridEnabled && moving == null,
                 focusRequester = pillRequester,
                 modifier = Modifier
@@ -1128,15 +1138,16 @@ fun HomeScreen(
             onDismiss = { vm.overlay = Overlay.Wallpaper() },
         )
 
-        // Locked mid-panel (the day's time ran out with Control Center open): the lock is all there is.
-        LaunchedEffect(kidsLock != null) {
-            if (kidsLock != null && vm.overlay !is Overlay.Pin) vm.overlay = Overlay.None
+        // Clear the prompt once the lock lifts (more time granted, break ended, or Kids mode left).
+        LaunchedEffect(kidsLock == null) {
+            if (kidsLock == null) kidsLockPromptOpen = false
         }
         KidsLockScreen(
-            lock = kidsLock,
+            lock = if (kidsLockPromptOpen) kidsLock else null,
             pinOpen = overlay is Overlay.Pin,
             onParent = { right -> vm.overlay = Overlay.Pin(PinMode.Verify) { vm.overlay = Overlay.None; right() } },
-            onLeave = { Restricted.suspend(); KidsWatch.poke() },
+            onLeave = { kidsLockPromptOpen = false; Restricted.suspend(); KidsWatch.poke() },
+            onDismiss = { kidsLockPromptOpen = false },
         )
 
         HiddenAppsSheet(

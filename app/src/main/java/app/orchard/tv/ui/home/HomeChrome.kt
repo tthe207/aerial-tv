@@ -100,6 +100,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.orchard.tv.R
 import app.orchard.tv.settings.AerialSettings
 import app.orchard.tv.settings.ClockHours
+import app.orchard.tv.settings.KidsLock
 import app.orchard.tv.wallpaper.Images
 import app.orchard.tv.system.NetKind
 import app.orchard.tv.system.NetworkStatus
@@ -969,6 +970,7 @@ fun StatusPill(
     onFocused: (Boolean) -> Unit,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    kidsLock: KidsLock? = null,
 ) {
     Pressable(
         onClick = onClick,
@@ -999,6 +1001,21 @@ fun StatusPill(
                 NetKind.Offline -> Glyph.Offline
             }
             GlyphIcon(glyph, fg, 17.dp, level = network.level)
+            if (kidsLock != null) {
+                val badgeBg = if (state.focused) Palette.OnFocus.copy(alpha = 0.14f) else Palette.Orange.copy(alpha = 0.24f)
+                val badgeFg = if (state.focused) Palette.OnFocus else Palette.Orange
+                Row(
+                    Modifier
+                        .clip(RoundedCornerShape(50))
+                        .drawBehind { drawRect(badgeBg) }
+                        .padding(horizontal = 6.dp, vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    GlyphIcon(Glyph.Kids, badgeFg, 13.dp)
+                    GlyphIcon(if (kidsLock is KidsLock.Break) Glyph.Sun else Glyph.Moon, badgeFg, 13.dp)
+                }
+            }
             if (network.vpn) VpnBadge(fg)
             rememberBattery()?.let { BatteryBadge(it, fg) }
             if (showTime) {

@@ -56,6 +56,7 @@ import app.orchard.tv.settings.Restricted
 import app.orchard.tv.settings.RestrictedKind
 import app.orchard.tv.ui.components.Pressable
 import app.orchard.tv.ui.components.consumeTaps
+import app.orchard.tv.ui.components.dismissOnTap
 import app.orchard.tv.ui.components.liquidGlass
 import app.orchard.tv.ui.components.smoothBackground
 import app.orchard.tv.ui.theme.Glyph
@@ -319,20 +320,26 @@ private fun AllowedApps(candidates: List<AppEntry>, modifier: Modifier) {
 }
 
 /**
- * Over Home while Kids mode is locked: the day's time used, a break, or the hours the TV may be
- * watched. Nothing behind it can be reached; a parent's PIN gives more time or leaves the mode.
- * Home Guard (or KidsWatch) keeps every app away meanwhile.
+ * Popup shown when trying to launch an app while Kids mode is locked: the day's time used, a break,
+ * or the hours the TV may be watched. Dismissed with Back; a parent's check gives more time or
+ * leaves the mode. Home Guard (or KidsWatch) keeps every app away meanwhile.
  */
 @Composable
-fun KidsLockScreen(lock: KidsLock?, pinOpen: Boolean, onParent: (onRight: () -> Unit) -> Unit, onLeave: () -> Unit) {
+fun KidsLockScreen(
+    lock: KidsLock?,
+    pinOpen: Boolean,
+    onParent: (onRight: () -> Unit) -> Unit,
+    onLeave: () -> Unit,
+    onDismiss: () -> Unit = {},
+) {
     var shown by remember { mutableStateOf(lock) }
     if (lock != null) shown = lock
     var granting by remember(lock != null) { mutableStateOf(false) }
-    BackHandler(enabled = lock != null && !pinOpen) {}
+    BackHandler(enabled = lock != null && !pinOpen, onBack = onDismiss)
     AnimatedVisibility(
         visible = lock != null,
-        enter = fadeIn(tween(300, easing = Motion.EaseOut)),
-        exit = fadeOut(tween(220, easing = Motion.EaseOut)),
+        enter = fadeIn(tween(220, easing = Motion.EaseOut)) + scaleIn(tween(260, easing = Motion.Drawer), initialScale = 0.94f),
+        exit = fadeOut(tween(160, easing = Motion.EaseOut)) + scaleOut(tween(160, easing = Motion.EaseOut), targetScale = 0.97f),
         modifier = Modifier.fillMaxSize(),
     ) {
         val current = shown ?: return@AnimatedVisibility
@@ -350,9 +357,18 @@ fun KidsLockScreen(lock: KidsLock?, pinOpen: Boolean, onParent: (onRight: () -> 
                 delay(1_000)
             }
         }
-        // Dark enough that the tiles under it do not read through the buttons.
-        Box(Modifier.fillMaxSize().consumeTaps().background(Color.Black.copy(alpha = 0.86f)), contentAlignment = Alignment.Center) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.widthIn(max = 620.dp)) {
+        Box(
+            Modifier.fillMaxSize().dismissOnTap(onDismiss).background(Color.Black.copy(alpha = 0.55f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier
+                    .consumeTaps()
+                    .widthIn(max = 620.dp)
+                    .liquidGlass(28.dp)
+                    .padding(horizontal = 36.dp, vertical = 30.dp),
+            ) {
                 GlyphIcon(if (current is KidsLock.Break) Glyph.Sun else Glyph.Moon, Palette.Label, 44.dp)
                 Spacer(Modifier.height(18.dp))
                 val (title, sub) = when (current) {
