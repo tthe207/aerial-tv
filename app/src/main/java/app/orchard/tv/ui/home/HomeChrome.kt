@@ -28,13 +28,19 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.translate
@@ -44,6 +50,7 @@ import kotlin.math.ceil
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import app.orchard.tv.ui.components.frozenDisplay
+import app.orchard.tv.ui.components.smoothBackground
 import app.orchard.tv.ui.components.smoothBorder
 import kotlinx.coroutines.flow.first
 import androidx.compose.runtime.snapshotFlow
@@ -881,7 +888,169 @@ fun CornerClock(now: LocalDateTime, modifier: Modifier = Modifier, toSaver: () -
     }
 }
 
-/** Compact horizontal strip showing the next few days' weather forecast on Home. */
+/**
+ * Multi-day weather temperature curve card placed opposite the large Home clock: 5 daily columns
+ * (today + next 4 days) with day/date, compact icon + condition, and a smooth dual-line high/low
+ * temperature curve with labels floating right above/below each dot.
+ */
+@Composable
+fun ForecastChartCard(
+    days: List<WeatherDay>,
+    today: LocalDate,
+    modifier: Modifier = Modifier,
+    away: Boolean = false,
+) {
+    val shown = remember(days, today) {
+        days.filter { day ->
+            val parsed = runCatching { LocalDate.parse(day.date) }.getOrNull()
+            parsed == null || !parsed.isBefore(today)
+        }.take(5)
+    }
+    if (shown.size < 2) return
+    val reduced = LocalReducedMotion.current
+    val asideGone by animateFloatAsState(
+        if (away) 1f else 0f,
+        if (reduced) snap() else if (away) tween(400, easing = Motion.EaseOut) else tween(400, delayMillis = CLOCK_BACK_MS * 7 / 10, easing = Motion.EaseOut),
+        label = "forecast-aside",
+    )
+    val locale = Locale.getDefault()
+    val todayLabel = stringResource(R.string.weather_today)
+    val tomorrowLabel = stringResource(R.string.weather_tomorrow)
+    val weekdayFmt = remember(locale) { SimpleDateFormat("EEE", locale) }
+    val dateFmt = remember(locale) { SimpleDateFormat("M/d", locale) }
+    val measurer = rememberTextMeasurer()
+    val highStyle = remember { Type.Body.copy(fontSize = 12.sp, fontWeight = FontWeight.W600, color = Color.White) }
+    val lowStyle = remember { Type.Body.copy(fontSize = 12.sp, fontWeight = FontWeight.W500, color = Color.White.copy(alpha = 0.88f)) }
+    val highLineColor = Color(0xFFFFF4E0).copy(alpha = 0.88f)
+    val lowLineColor = Color(0xFFBED8FF).copy(alpha = 0.82f)
+    val lowDotColor = Color(0xFFE6F0FF)
+
+    Column(
+        modifier
+            .graphicsLayer {
+                alpha = 1f - asideGone
+                compositingStrategy = CompositingStrategy.ModulateAlpha
+            }
+            .smoothBackground(Color(0xFF141820).copy(alpha = 0.42f), 22.dp)
+            .smoothBorder(1.dp, Color.White.copy(alpha = 0.18f), 22.dp)
+            .padding(horizontal = 18.dp, vertical = 12.dp),
+    ) {
+        Row(Modifier.fillMaxWidth()) {
+            shown.forEach { day ->
+                val parsed = remember(day.date) { runCatching { LocalDate.parse(day.date) }.getOrNull() }
+                val dayLabel = remember(parsed, today, todayLabel, tomorrowLabel, weekdayFmt) {
+                    when {
+                        parsed == null -> day.date
+                        parsed == today -> todayLabel
+                        parsed == today.plusDays(1) -> tomorrowLabel
+                        else -> weekdayFmt.format(Date(parsed.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()))
+                    }
+                }
+                val dateLabel = remember(parsed, dateFmt) {
+                    parsed?.let { dateFmt.format(Date(it.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli())) }.orEmpty()
+                }
+                Column(
+                    Modifier.weight(1f),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    BasicText(
+                        dayLabel,
+                        style = Type.Body.copy(fontSize = 13.sp, fontWeight = FontWeight.W600, color = Color.White),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (dateLabel.isNotEmpty()) {
+                        BasicText(
+                            dateLabel,
+                            style = Type.Caption.copy(fontSize = 10.sp, color = Color.White.copy(alpha = 0.65f)),
+                            maxLines = 1,
+                        )
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        GlyphIcon(glyphFor(day.kind, day = true), Color.White.copy(alpha = 0.94f), 15.dp)
+                        BasicText(
+                            stringResource(conditionName(day.kind)),
+                            style = Type.Caption.copy(fontSize = 11.sp, color = Color.White.copy(alpha = 0.88f)),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        Canvas(Modifier.fillMaxWidth().weight(1f)) {
+            val count = shown.size
+            val colW = size.width / count
+            val maxTemp = shown.maxOf { it.high }
+            val minTemp = shown.minOf { it.low }
+            val span = (maxTemp - minTemp).coerceAtLeast(1)
+            val topPad = 19.dp.toPx()
+            val bottomPad = 19.dp.toPx()
+            val usableH = (size.height - topPad - bottomPad).coerceAtLeast(14f)
+
+            fun yOf(temp: Int, isHigh: Boolean): Float = if (maxTemp == minTemp) {
+                topPad + usableH * (if (isHigh) 0.25f else 0.75f)
+            } else {
+                topPad + (1f - (temp - minTemp).toFloat() / span) * usableH
+            }
+
+            val highPts = List(count) { i -> Offset(colW * (i + 0.5f), yOf(shown[i].high, true)) }
+            val lowPts = List(count) { i -> Offset(colW * (i + 0.5f), yOf(shown[i].low, false)) }
+
+            fun smoothCurve(pts: List<Offset>): Path = Path().apply {
+                moveTo(pts[0].x, pts[0].y)
+                for (i in 0 until pts.lastIndex) {
+                    val p0 = pts[i]
+                    val p1 = pts[i + 1]
+                    val mx = (p0.x + p1.x) * 0.5f
+                    cubicTo(mx, p0.y, mx, p1.y, p1.x, p1.y)
+                }
+            }
+
+            val stroke = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
+            drawPath(smoothCurve(highPts), color = highLineColor, style = stroke)
+            drawPath(smoothCurve(lowPts), color = lowLineColor, style = stroke)
+
+            val dotR = 3.2.dp.toPx()
+            val haloR = 6.5.dp.toPx()
+            val labelGap = 4.dp.toPx()
+            for (i in 0 until count) {
+                val hp = highPts[i]
+                val lp = lowPts[i]
+                if (i == 0) {
+                    drawCircle(Color.White.copy(alpha = 0.22f), radius = haloR, center = hp)
+                    drawCircle(lowDotColor.copy(alpha = 0.22f), radius = haloR, center = lp)
+                }
+                drawCircle(Color.White, radius = dotR, center = hp)
+                drawCircle(lowDotColor, radius = dotR, center = lp)
+
+                val hiLayout = measurer.measure("${shown[i].high}°", style = highStyle)
+                drawText(
+                    hiLayout,
+                    topLeft = Offset(
+                        (hp.x - hiLayout.size.width * 0.5f).coerceIn(0f, (size.width - hiLayout.size.width).coerceAtLeast(0f)),
+                        (hp.y - dotR - labelGap - hiLayout.size.height).coerceAtLeast(0f),
+                    ),
+                )
+                val loLayout = measurer.measure("${shown[i].low}°", style = lowStyle)
+                drawText(
+                    loLayout,
+                    topLeft = Offset(
+                        (lp.x - loLayout.size.width * 0.5f).coerceIn(0f, (size.width - loLayout.size.width).coerceAtLeast(0f)),
+                        (lp.y + dotR + labelGap).coerceAtMost((size.height - loLayout.size.height).coerceAtLeast(0f)),
+                    ),
+                )
+            }
+        }
+    }
+}
+
+/** Compact horizontal strip showing the next few days' weather forecast on Home (small-clock mode). */
 @Composable
 fun ForecastStrip(
     days: List<WeatherDay>,

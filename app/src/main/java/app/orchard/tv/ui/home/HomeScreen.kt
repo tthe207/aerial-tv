@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -132,7 +133,7 @@ private val LargeClockTop = 80.dp
  * From the large clock's top to where the shelf may start: its weather line ends some 136 dp down
  * (216 dp from the top, MiTV-MFTR0, 1.65), and a gap.
  */
-private val LargeClockHeight = 180.dp
+private val LargeClockHeight = 152.dp
 
 /**
  * The highest the large clock may go to make room for two rows, level with the status pill. Only
@@ -796,8 +797,30 @@ fun HomeScreen(
                         toSaver = { clockToSaver.value },
                         saving = vm.screensaverVisible,
                         away = carrying,
-                        showForecast = true,
                     )
+                    val atMs = now.atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+                    app.orchard.tv.weather.Weather.shown(atMs)?.takeIf { AerialSettings.showWeather && it.forecast.size >= 2 }?.let { w ->
+                        val clockBottom = metrics.clockY + LargeClockHeight
+                        // Bottom aligns with the clock block; top rises higher when the status pill
+                        // sits on the opposite side (clockRight = true), giving a spacious curve card.
+                        val cardTop = if (clockRight) (metrics.clockY - 26.dp).coerceAtLeast(28.dp) else maxOf(68.dp, metrics.clockY - 12.dp)
+                        val cardHeight = (clockBottom - cardTop).coerceAtLeast(136.dp)
+                        ForecastChartCard(
+                            days = w.forecast,
+                            today = now.toLocalDate(),
+                            away = carrying,
+                            modifier = Modifier
+                                .align(if (clockRight) Alignment.TopStart else Alignment.TopEnd)
+                                .padding(horizontal = metrics.margin)
+                                .padding(top = cardTop)
+                                .width(456.dp)
+                                .height(cardHeight)
+                                .graphicsLayer {
+                                    alpha = if (stillCarry?.covered == true) 0f else 1f - (scroll.value / collapsePx * 1.6f).coerceIn(0f, 1f)
+                                    compositingStrategy = CompositingStrategy.ModulateAlpha
+                                },
+                        )
+                    }
                 } else {
                     if (!clockRight) {
                         CornerClock(

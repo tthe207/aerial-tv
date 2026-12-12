@@ -27,15 +27,21 @@ import kotlin.math.roundToInt
 
 enum class WeatherKind { Clear, PartlyCloudy, Cloudy, Fog, Rain, Snow, Thunder }
 
-/** One upcoming day's forecast, parsed from Open-Meteo's daily arrays. */
-data class WeatherDay(val date: String, val kind: WeatherKind, val high: Int, val low: Int)
+/** One day's forecast (today or upcoming), parsed from Open-Meteo's daily arrays. */
+data class WeatherDay(
+    val date: String,
+    val kind: WeatherKind,
+    val high: Int,
+    val low: Int,
+    val rainChance: Int? = null,
+)
 
 /** [high] and [low] are today's, shown under the large clock; null in a reading saved by an older version. */
 data class WeatherNow(
     val celsius: Int, val kind: WeatherKind, val day: Boolean, val high: Int? = null, val low: Int? = null,
     /** When it was read, in wall-clock millis. */
     val readAt: Long = 0L,
-    /** Next few days (starting tomorrow), shown on Home when available. */
+    /** Daily forecast (starting today, up to 5 days), shown on Home when available. */
     val forecast: List<WeatherDay> = emptyList(),
 )
 
@@ -240,7 +246,7 @@ object Weather {
                 }
             }
         }
-        val json = JSONObject(get("https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&current=temperature_2m,weather_code,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min&forecast_days=5&timezone=auto"))
+        val json = JSONObject(get("https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&current=temperature_2m,weather_code,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&forecast_days=5&timezone=auto"))
         val current = json.getJSONObject("current")
         val daily = json.optJSONObject("daily")
         fun today(key: String) = daily?.optJSONArray(key)?.optDouble(0)?.takeIf { !it.isNaN() }?.roundToInt()
@@ -352,38 +358,42 @@ object Weather {
         refresh()
     }
 
-    /** Parses upcoming days (indices 1..4) from Open-Meteo's daily object. */
+    /** Parses up to 5 days (starting today, index 0..4) from Open-Meteo's daily object. */
     internal fun parseForecast(daily: JSONObject?): List<WeatherDay> {
         if (daily == null) return emptyList()
         val times = daily.optJSONArray("time") ?: return emptyList()
         val codes = daily.optJSONArray("weather_code") ?: return emptyList()
         val highs = daily.optJSONArray("temperature_2m_max") ?: return emptyList()
         val lows = daily.optJSONArray("temperature_2m_min") ?: return emptyList()
+        val rains = daily.optJSONArray("precipitation_probability_max")
         val count = minOf(times.length(), codes.length(), highs.length(), lows.length(), 5)
-        if (count <= 1) return emptyList()
+        if (count == 0) return emptyList()
         return buildList {
-            for (i in 1 until count) {
+            for (i in 0 until count) {
                 val date = times.optString(i).takeIf { it.isNotBlank() } ?: continue
                 val high = highs.optDouble(i).takeIf { !it.isNaN() }?.roundToInt() ?: continue
                 val low = lows.optDouble(i).takeIf { !it.isNaN() }?.roundToInt() ?: continue
                 val code = codes.optInt(i, -1).takeIf { it >= 0 } ?: continue
-                add(WeatherDay(date = date, kind = kindOf(code), high = high, low = low))
+                val rain = rains?.takeIf { i < it.length() && !it.isNull(i) }
+                    ?.optInt(i, -1)?.takeIf { it in 0..100 }
+                add(WeatherDay(date = date, kind = kindOf(code), high = high, low = low, rainChance = rain))
             }
         }
     }
 
     internal fun encodeForecast(days: List<WeatherDay>): String =
-        days.joinToString(";") { "${it.date}|${it.kind.name}|${it.high}|${it.low}" }
+        days.joinToString(";") { "${it.date}|${it.kind.name}|${it.high}|${it.low}|${it.rainChance ?: ""}" }
 
     internal fun decodeForecast(raw: String?): List<WeatherDay> {
         if (raw.isNullOrBlank()) return emptyList()
         return raw.split(';').mapNotNull { entry ->
             val parts = entry.split('|')
-            if (parts.size != 4) return@mapNotNull null
+            if (parts.size != 4 && parts.size != 5) return@mapNotNull null
             val kind = runCatching { WeatherKind.valueOf(parts[1]) }.getOrNull() ?: return@mapNotNull null
             val high = parts[2].toIntOrNull() ?: return@mapNotNull null
             val low = parts[3].toIntOrNull() ?: return@mapNotNull null
-            WeatherDay(parts[0], kind, high, low)
+            val rain = parts.getOrNull(4)?.toIntOrNull()?.takeIf { it in 0..100 }
+            WeatherDay(parts[0], kind, high, low, rain)
         }
     }
 
