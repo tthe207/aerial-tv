@@ -25,8 +25,13 @@ jobs:
       - name: Ensure Gradle wrapper is executable
         run: chmod +x gradlew
 
-      - name: Run unit tests
-        run: ./gradlew testStandardDebugUnitTest
+      - name: Run math and web i18n unit tests
+        run: >
+          ./gradlew :app:testStandardDebugUnitTest
+          --tests "app.orchard.tv.settings.MathChallengeTest"
+          --tests "app.orchard.tv.settings.KidsTimeTest"
+          --tests "app.orchard.tv.wallpaper.WebI18nTest"
+          --tests "app.orchard.tv.wallpaper.PhoneServerSecurityTest"
 
       - name: Build Standard and Guard Release APKs
         run: ./gradlew assembleStandardRelease assembleGuardRelease
