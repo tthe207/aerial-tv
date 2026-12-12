@@ -9,17 +9,16 @@ import kotlin.random.Random
 
 class MathChallengeTest {
     @Test
-    fun generatedProblemsAreTwoDigitByOneDigitWithThreeDigitProducts() {
+    fun generatedProblemsAreSingleDigitMultiplicationWithTwoDigitProducts() {
         val random = Random(42)
         var previous: MathChallenge? = null
-        repeat(300) {
+        repeat(200) {
             val current = MathChallenge.next(previous, random)
-            assertTrue("left should be 12..99", current.left in 12..99)
-            assertNotEquals("left should not end in 0", 0, current.left % 10)
+            assertTrue("left should be 2..9", current.left in 2..9)
             assertTrue("right should be 2..9", current.right in 2..9)
             assertEquals(current.left * current.right, current.answer)
-            assertTrue("answer should be 3 digits", current.answer in 100..899)
-            assertEquals(3, current.answerText.length)
+            assertTrue("answer should be 2 digits (10..81)", current.answer in 10..81)
+            assertEquals(2, current.answerText.length)
             assertNotEquals("should not repeat consecutive problems", previous, current)
             previous = current
         }
@@ -27,11 +26,11 @@ class MathChallengeTest {
 
     @Test
     fun matchesAcceptsExactAnswerAndRejectsWrongValues() {
-        val challenge = MathChallenge(27, 6)
-        assertEquals("27 × 6 = ?", challenge.expression)
-        assertTrue(challenge.matches("162"))
-        assertTrue(challenge.matches(" 162 "))
-        assertFalse(challenge.matches("161"))
+        val challenge = MathChallenge(7, 8)
+        assertEquals("7 × 8 = ?", challenge.expression)
+        assertTrue(challenge.matches("56"))
+        assertTrue(challenge.matches(" 56 "))
+        assertFalse(challenge.matches("54"))
         assertFalse(challenge.matches(""))
     }
 }

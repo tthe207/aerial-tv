@@ -3,9 +3,9 @@ package app.orchard.tv.settings
 import kotlin.random.Random
 
 /**
- * A two-digit by one-digit multiplication challenge used for parental verification.
- * Excludes multiples of 10 and trivial x1 or sub-100 products so every answer is a
- * non-trivial three-digit number (102..891).
+ * A single-digit by single-digit multiplication challenge used for parental verification.
+ * Uses factors in 2..9 with two-digit products (10..81) so every answer requires two digits
+ * and skips trivial x1 or single-digit products like 2 x 2 = 4.
  */
 data class MathChallenge(val left: Int, val right: Int) {
     val answer: Int get() = left * right
@@ -15,12 +15,11 @@ data class MathChallenge(val left: Int, val right: Int) {
     fun matches(input: String): Boolean = input.trim() == answerText
 
     companion object {
-        private val TWO_DIGITS = (12..99).filter { it % 10 != 0 }
-        private val ONE_DIGITS = (2..9).toList()
+        private val DIGITS = (2..9).toList()
         private val ALL_PAIRS = buildList {
-            for (a in TWO_DIGITS) {
-                for (b in ONE_DIGITS) {
-                    if (a * b >= 100) add(a to b)
+            for (a in DIGITS) {
+                for (b in DIGITS) {
+                    if (a * b >= 10) add(a to b)
                 }
             }
         }
