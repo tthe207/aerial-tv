@@ -132,7 +132,7 @@ private val LargeClockTop = 80.dp
  * From the large clock's top to where the shelf may start: its weather line ends some 136 dp down
  * (216 dp from the top, MiTV-MFTR0, 1.65), and a gap.
  */
-private val LargeClockHeight = 152.dp
+private val LargeClockHeight = 180.dp
 
 /**
  * The highest the large clock may go to make room for two rows, level with the status pill. Only
@@ -794,20 +794,40 @@ fun HomeScreen(
                         toSaver = { clockToSaver.value },
                         saving = vm.screensaverVisible,
                         away = carrying,
+                        showForecast = true,
                     )
-                } else if (!clockRight) {
-                    CornerClock(
-                        now = now,
-                        modifier = Modifier
-                            .diagLayer("clock")
-                            .padding(start = metrics.margin, top = 28.dp)
-                            .graphicsLayer {
-                                alpha = if (stillCarry?.covered == true) 0f else 1f - (scroll.value / collapsePx * 1.6f).coerceIn(0f, 1f)
-                                compositingStrategy = CompositingStrategy.ModulateAlpha
-                            },
-                        toSaver = { toSaver.value },
-                        saving = vm.screensaverVisible,
-                    )
+                } else {
+                    if (!clockRight) {
+                        CornerClock(
+                            now = now,
+                            modifier = Modifier
+                                .diagLayer("clock")
+                                .padding(start = metrics.margin, top = 28.dp)
+                                .graphicsLayer {
+                                    alpha = if (stillCarry?.covered == true) 0f else 1f - (scroll.value / collapsePx * 1.6f).coerceIn(0f, 1f)
+                                    compositingStrategy = CompositingStrategy.ModulateAlpha
+                                },
+                            toSaver = { toSaver.value },
+                            saving = vm.screensaverVisible,
+                        )
+                    }
+                    val atMs = now.atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+                    app.orchard.tv.weather.Weather.shown(atMs)?.takeIf { AerialSettings.showWeather && it.forecast.isNotEmpty() }?.let { w ->
+                        ForecastStrip(
+                            days = w.forecast,
+                            today = now.toLocalDate(),
+                            modifier = Modifier
+                                .align(if (clockRight) Alignment.TopEnd else Alignment.TopStart)
+                                .padding(horizontal = metrics.margin)
+                                .padding(top = 66.dp)
+                                .graphicsLayer {
+                                    val scrollAlpha = if (stillCarry?.covered == true) 0f else 1f - (scroll.value / collapsePx * 1.6f).coerceIn(0f, 1f)
+                                    val saverAlpha = 1f - (toSaver.value * 2.5f).coerceIn(0f, 1f)
+                                    alpha = scrollAlpha * saverAlpha
+                                    compositingStrategy = CompositingStrategy.ModulateAlpha
+                                },
+                        )
+                    }
                 }
 
                 // The rows below the shelf stay out of sight until Home scrolls to them: in one row

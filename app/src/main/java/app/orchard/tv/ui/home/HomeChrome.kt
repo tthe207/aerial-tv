@@ -119,9 +119,11 @@ import app.orchard.tv.ui.theme.Palette
 import app.orchard.tv.ui.theme.Type
 import app.orchard.tv.ui.components.diagLayer
 import app.orchard.tv.weather.Weather
+import app.orchard.tv.weather.WeatherDay
 import app.orchard.tv.weather.WeatherKind
 import app.orchard.tv.weather.WeatherNow
 import java.text.SimpleDateFormat
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -671,6 +673,8 @@ fun ShelfClock(
     saving: Boolean = false,
     /** The screensaver is carrying Home's wallpaper on: the date and weather go before the time moves. */
     away: Boolean = false,
+    /** Show upcoming days' weather forecast under today's weather (on Home, not on the screensaver). */
+    showForecast: Boolean = false,
 ) {
     val drift = heldDrift(saving, now)
     val shadow = Shadow(Color.Black.copy(alpha = 0.28f), Offset(0f, 2f), blurRadius = 18f)
@@ -731,6 +735,13 @@ fun ShelfClock(
                         withStyle(second) { append("  $detail") }
                     },
                     style = Type.ClockDetail.copy(shadow = shadow),
+                )
+            }
+            if (showForecast && w.forecast.isNotEmpty()) {
+                ForecastStrip(
+                    days = w.forecast,
+                    today = now.toLocalDate(),
+                    modifier = aside.padding(top = 14.dp),
                 )
             }
         }
@@ -869,9 +880,62 @@ fun CornerClock(now: LocalDateTime, modifier: Modifier = Modifier, toSaver: () -
     }
 }
 
-private fun glyphFor(w: WeatherNow): Glyph = when (w.kind) {
-    WeatherKind.Clear -> if (w.day) Glyph.Sun else Glyph.Moon
-    WeatherKind.PartlyCloudy -> if (w.day) Glyph.CloudSun else Glyph.Cloud
+/** Compact horizontal strip showing the next few days' weather forecast on Home. */
+@Composable
+fun ForecastStrip(
+    days: List<WeatherDay>,
+    today: LocalDate,
+    modifier: Modifier = Modifier,
+) {
+    val upcoming = remember(days, today) {
+        days.filter { day ->
+            val parsed = runCatching { LocalDate.parse(day.date) }.getOrNull()
+            parsed == null || parsed.isAfter(today)
+        }.take(4)
+    }
+    if (upcoming.isEmpty()) return
+    val locale = Locale.getDefault()
+    val tomorrowLabel = stringResource(R.string.weather_tomorrow)
+    val dim = Color.White.copy(alpha = 0.88f)
+    val shadow = Shadow(Color.Black.copy(alpha = 0.42f), Offset(0f, 1.5f), blurRadius = 10f)
+    val weekdayFmt = remember(locale) { SimpleDateFormat("EEE", locale) }
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(18.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        upcoming.forEach { day ->
+            val label = remember(day.date, today, tomorrowLabel, weekdayFmt) {
+                val parsed = runCatching { LocalDate.parse(day.date) }.getOrNull()
+                when {
+                    parsed == null -> day.date
+                    parsed == today.plusDays(1) -> tomorrowLabel
+                    else -> {
+                        val ms = parsed.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+                        weekdayFmt.format(Date(ms))
+                    }
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                BasicText(
+                    label,
+                    style = Type.Body.copy(color = dim, fontWeight = FontWeight.W600, shadow = shadow),
+                )
+                GlyphIcon(glyphFor(day.kind, day = true), dim, 15.dp)
+                BasicText(
+                    "${day.low}°/${day.high}°",
+                    style = Type.Body.copy(color = dim, shadow = shadow),
+                )
+            }
+        }
+    }
+}
+
+private fun glyphFor(w: WeatherNow): Glyph = glyphFor(w.kind, w.day)
+
+private fun glyphFor(kind: WeatherKind, day: Boolean): Glyph = when (kind) {
+    WeatherKind.Clear -> if (day) Glyph.Sun else Glyph.Moon
+    WeatherKind.PartlyCloudy -> if (day) Glyph.CloudSun else Glyph.Cloud
     WeatherKind.Cloudy -> Glyph.Cloud
     WeatherKind.Fog -> Glyph.CloudFog
     WeatherKind.Rain -> Glyph.CloudRain
