@@ -19,6 +19,7 @@ import app.orchard.tv.apps.SourceLooks
 import app.orchard.tv.apps.TileArtFactory
 import app.orchard.tv.settings.AerialSettings
 import app.orchard.tv.settings.KidsLock
+import app.orchard.tv.settings.MathChallenge
 import app.orchard.tv.settings.Restricted
 import app.orchard.tv.settings.RestrictedKind
 import app.orchard.tv.settings.RestrictedRules
@@ -44,6 +45,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.net.Inet4Address
 import java.security.SecureRandom
+import java.util.UUID
 
 /**
  * The page a phone opens after scanning the TV's QR code: choose a wallpaper and the screensaver,
@@ -75,8 +77,9 @@ class PhoneServer private constructor(private val context: Context, private val 
             when {
                 path == "/" -> newFixedLengthResponse(Response.Status.OK, "text/html; charset=utf-8", page())
                 session.method == Method.POST && path == "/api/kids/unlock" -> {
-                    val ok = pinOk(form(session)["pin"])
-                    json(state().put("saved", ok).put("pinRight", ok))
+                    val token = solveMath(form(session)["pin"])
+                    val ok = token != null
+                    json(state().put("saved", ok).put("pinRight", ok).apply { if (token != null) put("pinToken", token) })
                 }
                 session.method == Method.POST && path == "/api/kids/allow" -> {
                     val minutes = form(session)["minutes"]?.toIntOrNull()
@@ -523,17 +526,34 @@ class PhoneServer private constructor(private val context: Context, private val 
     }
 
     /**
-     * The parental PIN, from the phone. Five wrong in a row and none is taken for a minute, so that
-     * the 10 000 four-digit PINs cannot be tried from a phone in a few minutes.
+     * Parental math verification from the phone. Answering [mathChallenge] mints a short-lived
+     * token sent in X-Aerial-Pin for subsequent requests; five wrong answers in a row pause for
+     * a minute and every wrong answer rotates the challenge.
      */
     @Synchronized
-    private fun pinOk(pin: String?): Boolean {
+    private fun pinOk(token: String?): Boolean {
         val now = SystemClock.elapsedRealtime()
-        if (pin.isNullOrEmpty() || now < pinRestUntil) return false
-        if (AerialSettings.pinMatches(pin)) { pinMisses = 0; return true }
-        if (++pinMisses >= 5) { pinMisses = 0; pinRestUntil = now + 60_000L }
-        return false
+        return AerialSettings.pinSet && !token.isNullOrEmpty() && token == mathToken && now < mathTokenUntil
     }
+
+    @Synchronized
+    private fun solveMath(answer: String?): String? {
+        val now = SystemClock.elapsedRealtime()
+        if (!AerialSettings.pinSet || answer.isNullOrBlank() || now < pinRestUntil) return null
+        if (mathChallenge.matches(answer)) {
+            pinMisses = 0
+            mathChallenge = MathChallenge.next(previous = mathChallenge)
+            mathToken = UUID.randomUUID().toString()
+            mathTokenUntil = now + 30 * 60_000L
+            return mathToken
+        }
+        mathChallenge = MathChallenge.next(previous = mathChallenge)
+        if (++pinMisses >= 5) { pinMisses = 0; pinRestUntil = now + 60_000L }
+        return null
+    }
+    private var mathChallenge = MathChallenge.next()
+    private var mathToken: String? = null
+    private var mathTokenUntil = 0L
     private var pinMisses = 0
     private var pinRestUntil = 0L
 
@@ -546,7 +566,8 @@ class PhoneServer private constructor(private val context: Context, private val 
             .put("active", r.active)
             .put("kind", r.kind.key)
             .put("pinSet", AerialSettings.pinSet)
-            .put("pinArrows", AerialSettings.pinArrows)
+            .put("pinArrows", false)
+            .put("mathQuestion", synchronized(this) { mathChallenge.expression })
             .put("usedMin", r.usage.usedMs / 60_000L)
             .put("limitMin", r.limitToday(now))
             .put("allowUntil", r.usage.allowUntil.takeIf { it > now } ?: 0L)

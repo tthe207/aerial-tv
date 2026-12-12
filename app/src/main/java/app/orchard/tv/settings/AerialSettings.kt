@@ -12,7 +12,6 @@ import app.orchard.tv.apps.IconLibrary
 import app.orchard.tv.guard.GuardSetup
 import app.orchard.tv.system.DeviceClass
 import app.orchard.tv.wallpaper.AerialQuality
-import java.security.MessageDigest
 
 /**
  * How the focused app shows itself, named after tvOS's Accessibility > Increase Contrast > Focus Style.
@@ -199,13 +198,6 @@ object AerialSettings {
      * leaves the screen or the screensaver starts.
      */
     var pinSet by mutableStateOf(false); private set
-
-    /**
-     * The PIN is four presses of the arrow keys rather than four digits: quicker on a remote with
-     * no number keys, and a child watching sees nothing on screen to copy (issue #368).
-     */
-    var pinArrows by mutableStateOf(false); private set
-    private var pinHash: String? = null
     private var unlockedUntil = 0L
     private const val UNLOCK_MS = 10 * 60 * 1000L
 
@@ -246,9 +238,7 @@ object AerialSettings {
         cecSwitch = prefs.getBoolean("cec_switch", false)
         bootSource = prefs.getString("boot_source", null)
         bootApp = prefs.getString("boot_app", null)
-        pinHash = prefs.getString("pin_hash", null)
-        pinSet = pinHash != null
-        pinArrows = prefs.getBoolean("pin_arrows", false)
+        pinSet = prefs.getBoolean("pin_enabled", prefs.getString("pin_hash", null) != null)
         oneRowHome = prefs.getBoolean("one_row_home", true)
         peekNextRow = prefs.getBoolean("peek_next_row", true)
         chosenColumns = prefs.getInt("home_columns", DEFAULT_HOME_COLUMNS).takeIf { it in HOME_COLUMNS } ?: DEFAULT_HOME_COLUMNS
@@ -293,30 +283,25 @@ object AerialSettings {
 
     val locked: Boolean get() = pinSet && SystemClock.elapsedRealtime() > unlockedUntil
 
-    fun unlock(pin: String): Boolean {
-        if (hash(pin) != pinHash) return false
+    /** Marks the parental check passed for [UNLOCK_MS]. */
+    fun markUnlocked() {
         unlockedUntil = SystemClock.elapsedRealtime() + UNLOCK_MS
-        return true
     }
 
     fun relock() { unlockedUntil = 0L }
 
-    /** Whether [pin] is the PIN, without unlocking anything: for leaving Kids mode and its time limits. */
-    fun pinMatches(pin: String): Boolean = pinHash != null && hash(pin) == pinHash
-
-    /** Sets the PIN, digits or [arrows] (U, D, L, R), or turns it off with null. */
-    fun choosePin(pin: String?, arrows: Boolean = false) {
-        pinHash = pin?.let(::hash)
-        pinSet = pinHash != null
-        pinArrows = pin != null && arrows
-        // Locked from the start: a parent who sets the PIN and hands the remote over expects it
-        // to hold at once, not after the next Home press (issue #718).
+    /** Turns the multiplication parental check on or off. */
+    fun setParentalLock(enabled: Boolean) {
+        pinSet = enabled
+        // Locked from the start: a parent who turns on the lock and hands the remote over expects
+        // it to hold at once, not after the next Home press (issue #718).
         unlockedUntil = 0L
-        app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putString("pin_hash", pinHash); putBoolean("pin_arrows", pinArrows) }
+        app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit {
+            putBoolean("pin_enabled", enabled)
+            remove("pin_hash")
+            remove("pin_arrows")
+        }
     }
-
-    private fun hash(pin: String): String =
-        MessageDigest.getInstance("SHA-256").digest("aerial:$pin".toByteArray()).joinToString("") { "%02x".format(it) }
 
     fun chooseOneRowHome(on: Boolean) {
         oneRowHome = on

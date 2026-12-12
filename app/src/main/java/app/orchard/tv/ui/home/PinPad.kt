@@ -10,9 +10,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,8 +21,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -35,10 +31,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -49,26 +43,25 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.orchard.tv.R
 import app.orchard.tv.settings.AerialSettings
+import app.orchard.tv.settings.MathChallenge
 import app.orchard.tv.ui.components.Pressable
 import app.orchard.tv.ui.components.consumeTaps
 import app.orchard.tv.ui.components.dismissOnTap
 import app.orchard.tv.ui.components.liquidGlass
 import app.orchard.tv.ui.components.smoothBackground
+import app.orchard.tv.ui.components.smoothBorder
 import app.orchard.tv.ui.theme.Glyph
 import app.orchard.tv.ui.theme.GlyphIcon
 import app.orchard.tv.ui.theme.Motion
 import app.orchard.tv.ui.theme.Palette
 import app.orchard.tv.ui.theme.Type
 
-/** [Verify] checks the PIN without unlocking the rest for a while (Kids mode: leaving it, more time). */
+/** [Verify] checks the multiplication answer without unlocking the rest for a while (Kids mode: leaving it, more time). */
 enum class PinMode { Unlock, Verify, Create }
 
-private const val PIN_LENGTH = 4
-
 /**
- * The parental PIN (issue #10): four digits, from the remote's number keys or the keypad on screen
- * (most remotes here have no number keys), or four arrow keys (AerialSettings.pinArrows).
- * [PinMode.Create] asks which kind, then asks twice and stores it.
+ * Parental verification via a two-digit by one-digit multiplication challenge, answered with the
+ * remote's number keys or the on-screen numeric keypad. Replaces the fixed PIN completely.
  */
 @Composable
 fun PinPad(visible: Boolean, mode: PinMode?, onDone: () -> Unit, onCancel: () -> Unit) {
@@ -82,64 +75,56 @@ fun PinPad(visible: Boolean, mode: PinMode?, onDone: () -> Unit, onCancel: () ->
         exit = fadeOut(tween(150, easing = Motion.EaseOut)) + scaleOut(tween(150, easing = Motion.EaseOut), targetScale = 0.97f),
         modifier = Modifier.fillMaxSize(),
     ) {
-        // Each opening starts empty: the panel leaves composition while hidden.
+        // Each opening generates a fresh challenge: the panel leaves composition while hidden.
         shown?.let { PinPanel(it, onDone, onCancel) }
     }
 }
 
 @Composable
 private fun PinPanel(mode: PinMode, onDone: () -> Unit, onCancel: () -> Unit) {
+    var challenge by remember { mutableStateOf(MathChallenge.next()) }
     var entered by remember { mutableStateOf("") }
-    var first by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<Int?>(null) }
-    // Null while a new PIN's kind is still to be chosen.
-    var arrows by remember { mutableStateOf(if (mode != PinMode.Create) AerialSettings.pinArrows else null) }
     val one = remember { FocusRequester() }
-    val choice = remember { FocusRequester() }
-    val pad = remember { FocusRequester() }
-    LaunchedEffect(arrows) {
+    LaunchedEffect(Unit) {
         withFrameNanos { }
-        runCatching {
-            when (arrows) {
-                null -> choice.requestFocus()
-                true -> pad.requestFocus()
-                false -> one.requestFocus()
-            }
-        }
+        runCatching { one.requestFocus() }
     }
 
-    fun complete(pin: String) {
-        when (mode) {
-            PinMode.Unlock -> if (AerialSettings.unlock(pin)) onDone() else error = R.string.pin_wrong
-            PinMode.Verify -> if (AerialSettings.pinMatches(pin)) onDone() else error = R.string.pin_wrong
-            PinMode.Create -> when (val earlier = first) {
-                null -> { first = pin; error = null }
-                pin -> { AerialSettings.choosePin(pin, arrows = arrows == true); onDone() }
-                else -> { first = null; error = R.string.pin_mismatch }
+    fun complete(answer: String) {
+        if (challenge.matches(answer)) {
+            when (mode) {
+                PinMode.Unlock -> {
+                    AerialSettings.markUnlocked()
+                    onDone()
+                }
+                PinMode.Verify -> onDone()
+                PinMode.Create -> {
+                    AerialSettings.setParentalLock(true)
+                    onDone()
+                }
             }
+        } else {
+            error = R.string.pin_wrong
+            challenge = MathChallenge.next(previous = challenge)
         }
         entered = ""
     }
 
     fun type(digit: Char) {
-        if (entered.length >= PIN_LENGTH) return
+        val targetLen = challenge.answerText.length
+        if (entered.length >= targetLen) return
+        error = null
         entered += digit
-        if (entered.length == PIN_LENGTH) complete(entered)
+        if (entered.length == targetLen) complete(entered)
     }
 
-    fun erase() { entered = entered.dropLast(1) }
+    fun erase() {
+        if (entered.isNotEmpty()) entered = entered.dropLast(1)
+    }
 
-    val title = when {
-        mode != PinMode.Create -> R.string.pin_enter
-        first == null -> R.string.pin_create
-        else -> R.string.pin_confirm
-    }
-    val hint = when {
-        arrows == null -> R.string.pin_kind_hint
-        arrows == true -> if (mode == PinMode.Create) R.string.pin_arrows_create_hint else R.string.pin_arrows_hint
-        mode == PinMode.Create -> R.string.pin_create_hint
-        else -> R.string.pin_enter_hint
-    }
+    val title = if (mode == PinMode.Create) R.string.pin_create else R.string.pin_enter
+    val hint = if (mode == PinMode.Create) R.string.pin_create_hint else R.string.pin_enter_hint
 
     Box(
         Modifier
@@ -147,19 +132,20 @@ private fun PinPanel(mode: PinMode, onDone: () -> Unit, onCancel: () -> Unit) {
             .dismissOnTap(onCancel)
             .background(Color.Black.copy(alpha = 0.45f))
             .onPreviewKeyEvent { e ->
-                val code = e.nativeKeyEvent.keyCode
-                if (arrows == true) {
-                    // Every arrow is an entry, never a move; OK does nothing. Ups go too, so no
-                    // control below sees a key it did not see go down.
-                    val symbol = ARROWS[code]
-                    if (symbol == null && code != NativeKeyEvent.KEYCODE_DPAD_CENTER && code != NativeKeyEvent.KEYCODE_ENTER) return@onPreviewKeyEvent false
-                    if (e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0 && symbol != null) type(symbol)
-                    return@onPreviewKeyEvent true
-                }
-                if (e.type != KeyEventType.KeyDown || arrows == null) return@onPreviewKeyEvent false
-                when (code) {
-                    in NativeKeyEvent.KEYCODE_0..NativeKeyEvent.KEYCODE_9 -> { type('0' + (code - NativeKeyEvent.KEYCODE_0)); true }
-                    NativeKeyEvent.KEYCODE_DEL -> { erase(); true }
+                if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                when (val code = e.nativeKeyEvent.keyCode) {
+                    in NativeKeyEvent.KEYCODE_0..NativeKeyEvent.KEYCODE_9 -> {
+                        type('0' + (code - NativeKeyEvent.KEYCODE_0))
+                        true
+                    }
+                    in NativeKeyEvent.KEYCODE_NUMPAD_0..NativeKeyEvent.KEYCODE_NUMPAD_9 -> {
+                        type('0' + (code - NativeKeyEvent.KEYCODE_NUMPAD_0))
+                        true
+                    }
+                    NativeKeyEvent.KEYCODE_DEL -> {
+                        erase()
+                        true
+                    }
                     else -> false
                 }
             },
@@ -174,52 +160,57 @@ private fun PinPanel(mode: PinMode, onDone: () -> Unit, onCancel: () -> Unit) {
                 .focusProperties { onExit = { cancelFocusChange() } }
                 .focusGroup()
                 .liquidGlass(28.dp)
-                .padding(horizontal = 36.dp, vertical = 28.dp),
+                .padding(horizontal = 36.dp, vertical = 22.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             BasicText(stringResource(title), style = Type.Title)
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(4.dp))
             BasicText(
                 stringResource(error ?: hint),
-                style = Type.Caption.copy(color = if (error != null) Palette.Red else Palette.SecondaryLabel, textAlign = TextAlign.Center),
+                style = Type.Caption.copy(
+                    color = if (error != null) Palette.Red else Palette.SecondaryLabel,
+                    textAlign = TextAlign.Center,
+                ),
                 modifier = Modifier.widthIn(max = 340.dp),
             )
-            if (arrows == null) {
-                Spacer(Modifier.height(22.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    PinKey(onClick = { arrows = false }, focusRequester = choice, width = 150.dp) { fg ->
-                        BasicText(stringResource(R.string.pin_kind_digits), style = Type.Headline.copy(color = fg))
-                    }
-                    PinKey(onClick = { arrows = true }, width = 150.dp) { fg ->
-                        BasicText(stringResource(R.string.pin_kind_arrows), style = Type.Headline.copy(color = fg))
+            Spacer(Modifier.height(14.dp))
+            BasicText(challenge.expression, style = Type.LargeTitle)
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                val targetLen = challenge.answerText.length
+                repeat(targetLen) { i ->
+                    val digit = entered.getOrNull(i)
+                    val active = i == entered.length
+                    Box(
+                        Modifier
+                            .size(44.dp, 44.dp)
+                            .smoothBackground(if (digit != null) Palette.FillStrong else Palette.Fill, 10.dp)
+                            .smoothBorder(
+                                1.5.dp,
+                                when {
+                                    error != null -> Palette.Red.copy(alpha = 0.8f)
+                                    active -> Palette.Label.copy(alpha = 0.85f)
+                                    else -> Palette.Hairline
+                                },
+                                10.dp,
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (digit != null) BasicText(digit.toString(), style = Type.Title)
                     }
                 }
-                return@Column
             }
             Spacer(Modifier.height(18.dp))
-            // Focus sits on the dots while arrows are typed, so the keys reach the panel.
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                modifier = if (arrows == true) Modifier.focusRequester(pad).focusable() else Modifier,
-            ) {
-                repeat(PIN_LENGTH) { i ->
-                    Box(
-                        Modifier.size(14.dp).clip(CircleShape)
-                            .background(if (i < entered.length) Palette.Label else Color.Transparent)
-                            .border(1.5.dp, Palette.Label, CircleShape),
-                    )
-                }
-            }
-            if (arrows == true) return@Column
-            Spacer(Modifier.height(22.dp))
             val keys = listOf("123", "456", "789", " 0<")
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 keys.forEach { row ->
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         row.forEach { key ->
                             when (key) {
                                 ' ' -> Spacer(Modifier.size(64.dp, 48.dp))
-                                '<' -> PinKey(onClick = ::erase, label = stringResource(R.string.a11y_delete)) { fg -> GlyphIcon(Glyph.ChevronLeft, fg, 18.dp) }
+                                '<' -> PinKey(onClick = ::erase, label = stringResource(R.string.a11y_delete)) { fg ->
+                                    GlyphIcon(Glyph.ChevronLeft, fg, 18.dp)
+                                }
                                 else -> PinKey(onClick = { type(key) }, focusRequester = if (key == '1') one else null) { fg ->
                                     BasicText(key.toString(), style = Type.Title.copy(color = fg))
                                 }
@@ -231,14 +222,6 @@ private fun PinPanel(mode: PinMode, onDone: () -> Unit, onCancel: () -> Unit) {
         }
     }
 }
-
-/** How an arrow key is kept in an arrow PIN. */
-private val ARROWS = mapOf(
-    NativeKeyEvent.KEYCODE_DPAD_UP to 'U',
-    NativeKeyEvent.KEYCODE_DPAD_DOWN to 'D',
-    NativeKeyEvent.KEYCODE_DPAD_LEFT to 'L',
-    NativeKeyEvent.KEYCODE_DPAD_RIGHT to 'R',
-)
 
 @Composable
 private fun PinKey(onClick: () -> Unit, focusRequester: FocusRequester? = null, width: Dp = 64.dp, label: String? = null, content: @Composable (Color) -> Unit) {

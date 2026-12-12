@@ -111,7 +111,7 @@ class ConfigReceiver : BroadcastReceiver() {
         }
         if (intent.getBooleanExtra("clear_pin", false)) {
             AerialSettings.init(context)
-            AerialSettings.choosePin(null)
+            AerialSettings.setParentalLock(false)
             Restricted.init(context)
             Restricted.turnOff()
         }

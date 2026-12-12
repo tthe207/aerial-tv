@@ -311,7 +311,8 @@
     <div class="list">
       <div class="item"><span class="txt" id="kidsLine"></span></div>
       <form class="item field" id="kidsPinForm">
-        <input id="kidsPin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" data-i18n-placeholder="kids_pin_ph">
+        <span id="kidsMathQ" style="font-weight:600;white-space:nowrap;margin-right:8px"></span>
+        <input id="kidsPin" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" data-i18n-placeholder="kids_pin_ph">
         <button class="link" data-i18n="kids_unlock"></button>
       </form>
       <div class="item kids-arrows" id="kidsArrows"></div>
@@ -578,11 +579,11 @@ const TEXTS = {
   "今天的时间用完了",
   "现在不能看电视（可以看的时间是 {from}–{to}）",
   "正在休息",
-  "家长密码",
+  "输入乘法答案",
   "解锁",
-  "密码不对。连错 5 次要等一分钟再试。",
-  "这个模式开着，先在「主屏幕」最上面输入家长密码",
-  "这个模式开着：在手机上修改设置要先输入家长密码。",
+  "答案不对，已换新题。连错 5 次要等一分钟再试。",
+  "这个模式开着，先在「主屏幕」最上面完成乘法验证",
+  "这个模式开着：在手机上修改设置要先完成乘法验证。",
   "再看 {n} 分钟",
   "今天不限",
   "退出儿童模式",
@@ -596,8 +597,8 @@ const TEXTS = {
   "儿童与长辈模式",
   "没有开启",
   "设置",
-  "先在电视的个性化里设家长密码，才能在这里设置。",
-  "输入家长密码后可以在手机上设置这个模式。",
+  "先在电视的个性化里开启家长验证，才能在这里设置。",
+  "完成乘法验证后可以在手机上设置这个模式。",
   "修改后按最下面的「保存」，电视马上生效。",
   "开启这个模式",
   "在手机上开启时电视马上进入这个模式",
@@ -790,11 +791,11 @@ const TEXTS = {
   "That’s all for today",
   "TV time is over (the TV is on from {from} to {to})",
   "Taking a break",
-  "Parental PIN",
+  "Answer",
   "Unlock",
-  "Wrong PIN. After 5 wrong tries, wait a minute.",
-  "The mode is on: enter the parental PIN at the top of Home first",
-  "The mode is on: changing settings from the phone takes the parental PIN.",
+  "Wrong answer. After 5 wrong tries, wait a minute.",
+  "The mode is on: solve the multiplication check at the top of Home first",
+  "The mode is on: changing settings from the phone takes the multiplication check.",
   "{n} more minutes",
   "No limit today",
   "Leave Kids Mode",
@@ -808,8 +809,8 @@ const TEXTS = {
   "Kids and Elders",
   "Off",
   "Set Up",
-  "Set a parental PIN in Personalize on the TV first; then the mode can be set up here.",
-  "Enter the parental PIN to set up the mode from the phone.",
+  "Turn on Parental Check in Personalize on the TV first; then the mode can be set up here.",
+  "Solve the multiplication check to set up the mode from the phone.",
   "Tap Save at the bottom; the TV follows at once.",
   "Turn the mode on",
   "Turned on from the phone, the TV goes into the mode at once",
@@ -1002,11 +1003,11 @@ const TEXTS = {
   "На сегодня всё",
   "Время телевизора закончилось (доступен с {from} до {to})",
   "Перерыв",
-  "Родительский PIN",
+  "Ответ",
   "Открыть",
-  "Неверный PIN. После 5 ошибок подождите минуту.",
-  "Режим включён: сначала введите родительский PIN вверху вкладки «Главный экран»",
-  "Режим включён: чтобы менять настройки с телефона, нужен родительский PIN.",
+  "Неверный ответ. После 5 ошибок подождите минуту.",
+  "Режим включён: сначала решите пример вверху вкладки «Главный экран»",
+  "Режим включён: чтобы менять настройки с телефона, нужна родительская проверка.",
   "Ещё {n} мин",
   "Сегодня без лимита",
   "Выйти из детского режима",
@@ -1020,8 +1021,8 @@ const TEXTS = {
   "Дети и пожилые",
   "Выключен",
   "Настроить",
-  "Сначала задайте родительский PIN в разделе «Оформление» на телевизоре, тогда режим можно будет настроить здесь.",
-  "Введите родительский PIN, чтобы настроить режим с телефона.",
+  "Сначала включите родительскую проверку в разделе «Оформление» на телевизоре, тогда режим можно будет настроить здесь.",
+  "Решите пример на умножение, чтобы настроить режим с телефона.",
   "Нажмите «Сохранить» внизу — телевизор применит сразу.",
   "Включить режим",
   "Включённый с телефона, режим начинается на телевизоре сразу",
@@ -1214,11 +1215,11 @@ const TEXTS = {
   "На сьогодні все",
   "Час телевізора скінчився (доступний з {from} до {to})",
   "Перерва",
-  "Батьківський PIN",
+  "Відповідь",
   "Відкрити",
-  "Неправильний PIN. Після 5 помилок зачекайте хвилину.",
-  "Режим увімкнено: спершу введіть батьківський PIN угорі вкладки «Головний екран»",
-  "Режим увімкнено: щоб змінювати налаштування з телефона, потрібен батьківський PIN.",
+  "Неправильна відповідь. Після 5 помилок зачекайте хвилину.",
+  "Режим увімкнено: спершу розв’яжіть приклад угорі вкладки «Головний екран»",
+  "Режим увімкнено: щоб змінювати налаштування з телефона, потрібна батьківська перевірка.",
   "Ще {n} хв",
   "Сьогодні без ліміту",
   "Вийти з дитячого режиму",
@@ -1232,8 +1233,8 @@ const TEXTS = {
   "Діти та літні",
   "Вимкнено",
   "Налаштувати",
-  "Спершу задайте батьківський PIN в «Оформленні» на телевізорі, тоді режим можна буде налаштувати тут.",
-  "Введіть батьківський PIN, щоб налаштувати режим з телефона.",
+  "Спершу увімкніть батьківську перевірку в «Оформленні» на телевізорі, тоді режим можна буде налаштувати тут.",
+  "Розв’яжіть приклад на множення, щоб налаштувати режим з телефона.",
   "Натисніть «Зберегти» внизу — телевізор застосує одразу.",
   "Увімкнути режим",
   "Увімкнений з телефона, режим починається на телевізорі одразу",
@@ -1426,11 +1427,11 @@ const TEXTS = {
   "Бүгінге жетеді",
   "Теледидар уақыты бітті ({from} – {to} аралығында қолжетімді)",
   "Үзіліс",
-  "Ата-ана PIN коды",
+  "Жауап",
   "Ашу",
-  "PIN қате. 5 рет қателескен соң бір минут күтіңіз.",
-  "Режим қосулы: алдымен «Басты экран» бетінің жоғарғы жағында ата-ана PIN кодын енгізіңіз",
-  "Режим қосулы: телефоннан баптауларды өзгерту үшін ата-ана PIN коды керек.",
+  "Жауап қате. 5 рет қателескен соң бір минут күтіңіз.",
+  "Режим қосулы: алдымен «Басты экран» бетінің жоғарғы жағында көбейту есебін шешіңіз",
+  "Режим қосулы: телефоннан баптауларды өзгерту үшін ата-аналық тексеру керек.",
   "Тағы {n} мин",
   "Бүгін шектеусіз",
   "Балалар режимінен шығу",
@@ -1444,8 +1445,8 @@ const TEXTS = {
   "Балалар мен қарттар",
   "Өшірулі",
   "Баптау",
-  "Алдымен теледидардағы «Безендіру» бөлімінде ата-ана PIN кодын қойыңыз, сонда режимді осында баптауға болады.",
-  "Режимді телефоннан баптау үшін ата-ана PIN кодын енгізіңіз.",
+  "Алдымен теледидардағы «Безендіру» бөлімінде ата-аналық тексеруді қосыңыз, сонда режимді осында баптауға болады.",
+  "Режимді телефоннан баптау үшін көбейту есебін шешіңіз.",
   "Төмендегі «Сақтау» түймесін басыңыз — теледидар бірден қолданады.",
   "Режимді қосу",
   "Телефоннан қосылса, теледидарда режим бірден басталады",
@@ -2397,7 +2398,9 @@ let kidsArrowPin = '';
 async function kidsUnlock(pin) {
   try {
     const next = await api('api/kids/unlock', { pin });
-    if (next.pinRight) { kidsPin = pin; $('#kidsPin').value = ''; take(next); return; }
+    if (next.pinRight) { kidsPin = next.pinToken || pin; $('#kidsPin').value = ''; take(next); return; }
+    $('#kidsPin').value = '';
+    take(next);
     toast(t('kids_wrong'));
   } catch (e) { toast(t('toast_set_fail')); }
   kidsArrowPin = ''; stateJson = ''; render();
@@ -2430,21 +2433,11 @@ function renderKids() {
   else line = t('kids_nolimit');
   $('#kidsLine').textContent = k.enabled ? t('kids_used', { used: fmtMin(k.usedMin || 0) }) + ' · ' + line : line;
   const needPin = k.pinSet && !kidsPin;
-  $('#kidsPinForm').hidden = !needPin || k.pinArrows;
+  $('#kidsPinForm').hidden = !needPin;
+  $('#kidsMathQ').textContent = k.mathQuestion || '';
   const arrows = $('#kidsArrows');
-  arrows.hidden = !needPin || !k.pinArrows;
+  arrows.hidden = true;
   arrows.replaceChildren();
-  if (needPin && k.pinArrows) {
-    arrows.appendChild(el('span', 'dots', '●'.repeat(kidsArrowPin.length) + '○'.repeat(4 - kidsArrowPin.length)));
-    [['U', '↑'], ['D', '↓'], ['L', '←'], ['R', '→']].forEach(([c, label]) => {
-      const b = el('button', 'link', label); b.type = 'button';
-      b.onclick = () => { kidsArrowPin += c; if (kidsArrowPin.length === 4) kidsUnlock(kidsArrowPin); else { stateJson = ''; render(); } };
-      arrows.appendChild(b);
-    });
-    const erase = el('button', 'link', '⌫'); erase.type = 'button'; erase.setAttribute('aria-label', t('kids_erase'));
-    erase.onclick = () => { kidsArrowPin = kidsArrowPin.slice(0, -1); stateJson = ''; render(); };
-    arrows.appendChild(erase);
-  }
   const acts = $('#kidsActions'); acts.replaceChildren();
   const btn = (text, fn, cls) => { const b = el('button', 'btn plain' + (cls ? ' ' + cls : ''), text); b.onclick = fn; acts.appendChild(b); };
   let foot = '';
@@ -2565,8 +2558,7 @@ function kidsSettings() {
 }
 // Unlock with the field still empty puts the cursor in it: the field has no border, and a tap on
 // Unlock that did nothing read as a broken page (issue #1902).
-$('#kidsPinForm').onsubmit = e => { e.preventDefault(); const v = $('#kidsPin').value.trim(); if (v.length === 4) kidsUnlock(v); else $('#kidsPin').focus(); };
-$('#kidsPin').oninput = e => { const v = e.target.value.trim(); if (v.length === 4) kidsUnlock(v); };
+$('#kidsPinForm').onsubmit = e => { e.preventDefault(); const v = $('#kidsPin').value.trim(); if (v.length > 0) kidsUnlock(v); else $('#kidsPin').focus(); };
 
 function render() {
   if (!state) return;
