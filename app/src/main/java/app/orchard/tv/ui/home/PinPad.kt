@@ -60,7 +60,7 @@ import app.orchard.tv.ui.theme.Type
 enum class PinMode { Unlock, Verify, Create }
 
 /**
- * Parental verification via a single-digit multiplication challenge, answered with the
+ * Parental verification via a two-digit by one-digit multiplication challenge, answered with the
  * remote's number keys or the on-screen numeric keypad. Replaces the fixed PIN completely.
  */
 @Composable
