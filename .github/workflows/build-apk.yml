@@ -28,6 +28,23 @@ jobs:
       - name: Ensure Gradle wrapper is executable
         run: chmod +x gradlew
 
+      - name: Configure release signing from GitHub Secrets
+        env:
+          KEYSTORE_B64: ${{ secrets.AERIAL_KEYSTORE_BASE64 }}
+          STORE_PASS: ${{ secrets.AERIAL_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.AERIAL_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.AERIAL_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            mkdir -p local
+            printf '%s' "$KEYSTORE_B64" | tr -d '\r\n ' | base64 --decode > local/aerial-release.p12
+            printf 'storeFile=aerial-release.p12\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
+              "$STORE_PASS" "$KEY_ALIAS" "$KEY_PASS" > local/signing.properties
+            echo "Using persistent release signing key (alias: ${KEY_ALIAS})."
+          else
+            echo "AERIAL_KEYSTORE_BASE64 secret not set; falling back to ephemeral debug keystore."
+          fi
+
       - name: Run math, weather, and web i18n unit tests
         run: >
           ./gradlew :app:testStandardDebugUnitTest
@@ -40,6 +57,11 @@ jobs:
 
       - name: Build Standard and Guard Release APKs
         run: ./gradlew assembleStandardRelease assembleGuardRelease
+
+      - name: Print APK signing certificate SHA-256
+        run: |
+          STD_APK=$(ls app/build/outputs/apk/standard/release/*.apk | head -n 1)
+          keytool -printcert -jarfile "$STD_APK" | grep -E "Owner:|SHA256:" || true
 
       - name: Upload Standard Release APK
         uses: actions/upload-artifact@v4
