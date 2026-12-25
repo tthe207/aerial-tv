@@ -1,5 +1,6 @@
 package app.orchard.tv.ui.home
 
+import android.os.SystemClock
 import android.view.KeyEvent as NativeKeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -25,12 +26,14 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
@@ -39,29 +42,33 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.orchard.tv.R
 import app.orchard.tv.settings.AerialSettings
-import app.orchard.tv.settings.MathChallenge
+import app.orchard.tv.settings.PinyinChallenge
+import app.orchard.tv.settings.PinyinCheck
 import app.orchard.tv.ui.components.Pressable
 import app.orchard.tv.ui.components.consumeTaps
 import app.orchard.tv.ui.components.dismissOnTap
 import app.orchard.tv.ui.components.liquidGlass
 import app.orchard.tv.ui.components.smoothBackground
-import app.orchard.tv.ui.components.smoothBorder
-import app.orchard.tv.ui.theme.Glyph
-import app.orchard.tv.ui.theme.GlyphIcon
 import app.orchard.tv.ui.theme.Motion
 import app.orchard.tv.ui.theme.Palette
 import app.orchard.tv.ui.theme.Type
+import kotlinx.coroutines.delay
 
-/** [Verify] checks the multiplication answer without unlocking the rest for a while (Kids mode: leaving it, more time). */
+/** [Verify] asks the questions without unlocking the rest for a while (Kids mode: leaving it, more time). */
 enum class PinMode { Unlock, Verify, Create }
 
+/** Kept while Aerial runs: closing the panel does not end the pause after a wrong answer. */
+private val tvCheck = PinyinCheck(SystemClock::elapsedRealtime)
+
+private const val COLUMNS = 3
+
 /**
- * Parental verification via a two-digit by one-digit multiplication challenge, answered with the
- * remote's number keys or the on-screen numeric keypad. Replaces the fixed PIN completely.
+ * The parental check: a reading in pinyin and six characters, pick the one read that way, three
+ * times in a row ([PinyinCheck]). Answered with the arrows and OK, or number keys 1 to 6.
  */
 @Composable
 fun PinPad(visible: Boolean, mode: PinMode?, onDone: () -> Unit, onCancel: () -> Unit) {
@@ -75,52 +82,50 @@ fun PinPad(visible: Boolean, mode: PinMode?, onDone: () -> Unit, onCancel: () ->
         exit = fadeOut(tween(150, easing = Motion.EaseOut)) + scaleOut(tween(150, easing = Motion.EaseOut), targetScale = 0.97f),
         modifier = Modifier.fillMaxSize(),
     ) {
-        // Each opening generates a fresh challenge: the panel leaves composition while hidden.
+        // Each opening starts at the first question: the panel leaves composition while hidden.
         shown?.let { PinPanel(it, onDone, onCancel) }
     }
 }
 
 @Composable
 private fun PinPanel(mode: PinMode, onDone: () -> Unit, onCancel: () -> Unit) {
-    var challenge by remember { mutableStateOf(MathChallenge.next()) }
-    var entered by remember { mutableStateOf("") }
-    var error by remember { mutableStateOf<Int?>(null) }
-    val one = remember { FocusRequester() }
+    var challenge by remember {
+        tvCheck.restart()
+        mutableStateOf(tvCheck.challenge)
+    }
+    var solved by remember { mutableIntStateOf(0) }
+    var answers by remember { mutableIntStateOf(0) }
+    // Seconds left of the pause after a wrong answer.
+    var rest by remember { mutableIntStateOf(restSeconds()) }
+    val first = remember { FocusRequester() }
     LaunchedEffect(Unit) {
         withFrameNanos { }
-        runCatching { one.requestFocus() }
+        runCatching { first.requestFocus() }
     }
-
-    fun complete(answer: String) {
-        if (challenge.matches(answer)) {
-            when (mode) {
-                PinMode.Unlock -> {
-                    AerialSettings.markUnlocked()
-                    onDone()
-                }
-                PinMode.Verify -> onDone()
-                PinMode.Create -> {
-                    AerialSettings.setParentalLock(true)
-                    onDone()
-                }
-            }
-        } else {
-            error = R.string.pin_wrong
-            challenge = MathChallenge.next(previous = challenge)
+    LaunchedEffect(answers) {
+        while (true) {
+            rest = restSeconds()
+            if (rest == 0) break
+            delay(200)
         }
-        entered = ""
     }
 
-    fun type(digit: Char) {
-        val targetLen = challenge.answerText.length
-        if (entered.length >= targetLen) return
-        error = null
-        entered += digit
-        if (entered.length == targetLen) complete(entered)
-    }
-
-    fun erase() {
-        if (entered.isNotEmpty()) entered = entered.dropLast(1)
+    fun pick(shown: PinyinChallenge, index: Int) {
+        // A press while the panel fades out after the last answer is not one to the next question.
+        val result = if (shown === tvCheck.challenge) tvCheck.answer(shown.options[index]) else null
+        if (result == PinyinCheck.Result.Passed) {
+            when (mode) {
+                PinMode.Unlock -> AerialSettings.markUnlocked()
+                PinMode.Verify -> Unit
+                PinMode.Create -> AerialSettings.setParentalLock(true)
+            }
+            onDone()
+            return
+        }
+        challenge = tvCheck.challenge
+        solved = tvCheck.solved
+        rest = restSeconds()
+        answers++
     }
 
     val title = if (mode == PinMode.Create) R.string.pin_create else R.string.pin_enter
@@ -132,22 +137,14 @@ private fun PinPanel(mode: PinMode, onDone: () -> Unit, onCancel: () -> Unit) {
             .dismissOnTap(onCancel)
             .background(Color.Black.copy(alpha = 0.45f))
             .onPreviewKeyEvent { e ->
-                if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                when (val code = e.nativeKeyEvent.keyCode) {
-                    in NativeKeyEvent.KEYCODE_0..NativeKeyEvent.KEYCODE_9 -> {
-                        type('0' + (code - NativeKeyEvent.KEYCODE_0))
-                        true
-                    }
-                    in NativeKeyEvent.KEYCODE_NUMPAD_0..NativeKeyEvent.KEYCODE_NUMPAD_9 -> {
-                        type('0' + (code - NativeKeyEvent.KEYCODE_NUMPAD_0))
-                        true
-                    }
-                    NativeKeyEvent.KEYCODE_DEL -> {
-                        erase()
-                        true
-                    }
-                    else -> false
+                val index = when (val code = e.nativeKeyEvent.keyCode) {
+                    in NativeKeyEvent.KEYCODE_1..NativeKeyEvent.KEYCODE_6 -> code - NativeKeyEvent.KEYCODE_1
+                    in NativeKeyEvent.KEYCODE_NUMPAD_1..NativeKeyEvent.KEYCODE_NUMPAD_6 -> code - NativeKeyEvent.KEYCODE_NUMPAD_1
+                    else -> return@onPreviewKeyEvent false
                 }
+                // Held down, a key answers once.
+                if (e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0) pick(challenge, index)
+                true
             },
         contentAlignment = Alignment.Center,
     ) {
@@ -160,61 +157,30 @@ private fun PinPanel(mode: PinMode, onDone: () -> Unit, onCancel: () -> Unit) {
                 .focusProperties { onExit = { cancelFocusChange() } }
                 .focusGroup()
                 .liquidGlass(28.dp)
-                .padding(horizontal = 36.dp, vertical = 22.dp),
+                .padding(horizontal = 36.dp, vertical = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             BasicText(stringResource(title), style = Type.Title)
             Spacer(Modifier.height(4.dp))
             BasicText(
-                stringResource(error ?: hint),
+                if (rest > 0) stringResource(R.string.pin_wrong, rest) else stringResource(hint),
                 style = Type.Caption.copy(
-                    color = if (error != null) Palette.Red else Palette.SecondaryLabel,
+                    color = if (rest > 0) Palette.Red else Palette.SecondaryLabel,
                     textAlign = TextAlign.Center,
                 ),
                 modifier = Modifier.widthIn(max = 340.dp),
             )
-            Spacer(Modifier.height(14.dp))
-            BasicText(challenge.expression, style = Type.LargeTitle)
-            Spacer(Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                val targetLen = challenge.answerText.length
-                repeat(targetLen) { i ->
-                    val digit = entered.getOrNull(i)
-                    val active = i == entered.length
-                    Box(
-                        Modifier
-                            .size(44.dp, 44.dp)
-                            .smoothBackground(if (digit != null) Palette.FillStrong else Palette.Fill, 10.dp)
-                            .smoothBorder(
-                                1.5.dp,
-                                when {
-                                    error != null -> Palette.Red.copy(alpha = 0.8f)
-                                    active -> Palette.Label.copy(alpha = 0.85f)
-                                    else -> Palette.Hairline
-                                },
-                                10.dp,
-                            ),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (digit != null) BasicText(digit.toString(), style = Type.Title)
-                    }
-                }
-            }
+            Spacer(Modifier.height(16.dp))
+            BasicText(challenge.pinyin, style = Type.LargeTitle.copy(fontSize = 40.sp), modifier = Modifier.alpha(if (rest > 0) 0.35f else 1f))
+            Spacer(Modifier.height(2.dp))
+            BasicText(stringResource(R.string.pin_step, solved + 1, PinyinCheck.ROUNDS), style = Type.Caption)
             Spacer(Modifier.height(18.dp))
-            val keys = listOf("123", "456", "789", " 0<")
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                keys.forEach { row ->
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                challenge.options.chunked(COLUMNS).forEachIndexed { row, chars ->
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        row.forEach { key ->
-                            when (key) {
-                                ' ' -> Spacer(Modifier.size(64.dp, 48.dp))
-                                '<' -> PinKey(onClick = ::erase, label = stringResource(R.string.a11y_delete)) { fg ->
-                                    GlyphIcon(Glyph.ChevronLeft, fg, 18.dp)
-                                }
-                                else -> PinKey(onClick = { type(key) }, focusRequester = if (key == '1') one else null) { fg ->
-                                    BasicText(key.toString(), style = Type.Title.copy(color = fg))
-                                }
-                            }
+                        chars.forEachIndexed { column, char ->
+                            val index = row * COLUMNS + column
+                            CharacterKey(char, dimmed = rest > 0, focusRequester = if (index == 0) first else null) { pick(challenge, index) }
                         }
                     }
                 }
@@ -223,12 +189,19 @@ private fun PinPanel(mode: PinMode, onDone: () -> Unit, onCancel: () -> Unit) {
     }
 }
 
+private fun restSeconds(): Int = ((tvCheck.restMs + 999) / 1000).toInt()
+
+/** Stays focusable while [dimmed]: focus would otherwise leave the panel during the pause. */
 @Composable
-private fun PinKey(onClick: () -> Unit, focusRequester: FocusRequester? = null, width: Dp = 64.dp, label: String? = null, content: @Composable (Color) -> Unit) {
-    Pressable(onClick = onClick, focusRequester = focusRequester, focusedScale = 1.08f, label = label) { state ->
+private fun CharacterKey(char: Char, dimmed: Boolean, focusRequester: FocusRequester?, onClick: () -> Unit) {
+    Pressable(onClick = onClick, focusRequester = focusRequester, focusedScale = 1.08f) { state ->
         val bg by animateColorAsState(if (state.focused) Palette.Focus else Palette.Fill, tween(140, easing = Motion.EaseOut), label = "pin-key")
-        Box(Modifier.size(width, 48.dp).smoothBackground({ bg }, 12.dp), contentAlignment = Alignment.Center) {
-            content(if (state.focused) Palette.OnFocus else Palette.Label)
+        Box(Modifier.size(96.dp, 72.dp).smoothBackground({ bg }, 14.dp), contentAlignment = Alignment.Center) {
+            BasicText(
+                char.toString(),
+                style = Type.LargeTitle.copy(fontSize = 32.sp, color = if (state.focused) Palette.OnFocus else Palette.Label),
+                modifier = Modifier.alpha(if (dimmed) 0.35f else 1f),
+            )
         }
     }
 }

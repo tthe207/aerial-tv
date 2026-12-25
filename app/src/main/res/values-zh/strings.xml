@@ -218,12 +218,13 @@
     <string name="st_pin">家长验证</string>
     <string name="st_pin_off">关闭</string>
     <string name="st_pin_on">开启</string>
-    <string name="st_pin_hint">打开电视设置、恢复隐藏 App 或操作儿童模式前，需要先答对一道乘法题。</string>
+    <string name="st_pin_hint">打开电视设置、恢复隐藏 App 或操作儿童模式前，需要先完成看拼音选字，连对 3 题才能通过。</string>
     <string name="pin_enter">家长验证</string>
-    <string name="pin_enter_hint">用遥控器数字键或下方键盘输入乘法答案。</string>
+    <string name="pin_enter_hint">选出和拼音对应的字，连对 3 题即可通过。</string>
     <string name="pin_create">开启家长验证</string>
-    <string name="pin_create_hint">答对下方乘法题即可开启家长验证。</string>
-    <string name="pin_wrong">答案不对，已换新题，请重试。</string>
+    <string name="pin_create_hint">选出和拼音对应的字，连对 3 题即可开启家长验证。</string>
+    <string name="pin_step">第 %1$d / %2$d 题</string>
+    <string name="pin_wrong">选错了，要从第 1 题重来。请等 %1$d 秒。</string>
     <string name="weather_clear">晴</string>
     <string name="weather_partly_cloudy">多云</string>
     <string name="weather_cloudy">阴</string>
@@ -322,7 +323,6 @@
     <string name="kids_blocked">「%s」不在这个模式里</string>
     <string name="kids_warn">还能看 %d 分钟</string>
     <string name="kids_warn_break">%d 分钟后休息一下</string>
-    <string name="a11y_delete">删除</string>
     <string name="cc_about">关于 Aerial</string>
     <string name="cc_about_update">软件更新</string>
     <string name="cc_about_latest">已是最新</string>

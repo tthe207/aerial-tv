@@ -211,12 +211,13 @@
     <string name="st_pin">Родительская проверка</string>
     <string name="st_pin_off">Выкл.</string>
     <string name="st_pin_on">Вкл.</string>
-    <string name="st_pin_hint">Запрашивает пример на умножение перед открытием настроек, возвратом скрытых приложений и в детском режиме.</string>
+    <string name="st_pin_hint">Просит выбрать иероглиф по пиньиню перед открытием настроек, возвратом скрытых приложений и в детском режиме.</string>
     <string name="pin_enter">Родительская проверка</string>
-    <string name="pin_enter_hint">Введите ответ с помощью цифровых клавиш или клавиатуры ниже.</string>
+    <string name="pin_enter_hint">Выберите иероглиф с этим чтением. Нужно три верных ответа подряд.</string>
     <string name="pin_create">Включить проверку</string>
-    <string name="pin_create_hint">Решите пример на умножение, чтобы включить родительскую проверку.</string>
-    <string name="pin_wrong">Неверный ответ. Попробуйте новый пример.</string>
+    <string name="pin_create_hint">Выберите иероглиф с этим чтением три раза подряд, чтобы включить проверку.</string>
+    <string name="pin_step">Вопрос %1$d из %2$d</string>
+    <string name="pin_wrong">Неверно, начните с первого вопроса. Подождите %1$d с.</string>
     <string name="weather_clear">Ясно</string>
     <string name="weather_partly_cloudy">Переменная облачность</string>
     <string name="weather_cloudy">Облачно</string>
@@ -315,7 +316,6 @@
     <string name="kids_blocked">«%s» здесь недоступно</string>
     <string name="kids_warn">Осталось %d мин</string>
     <string name="kids_warn_break">Перерыв через %d мин</string>
-    <string name="a11y_delete">Удалить</string>
     <string name="cc_about">Об Aerial</string>
     <string name="cc_about_update">Обновление</string>
     <string name="cc_about_latest">Последняя версия</string>

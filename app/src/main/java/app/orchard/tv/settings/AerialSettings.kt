@@ -290,7 +290,7 @@ object AerialSettings {
 
     fun relock() { unlockedUntil = 0L }
 
-    /** Turns the multiplication parental check on or off. */
+    /** Turns the parental check ([PinyinCheck]) on or off. */
     fun setParentalLock(enabled: Boolean) {
         pinSet = enabled
         // Locked from the start: a parent who turns on the lock and hands the remote over expects

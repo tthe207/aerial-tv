@@ -19,7 +19,7 @@ import app.orchard.tv.apps.SourceLooks
 import app.orchard.tv.apps.TileArtFactory
 import app.orchard.tv.settings.AerialSettings
 import app.orchard.tv.settings.KidsLock
-import app.orchard.tv.settings.MathChallenge
+import app.orchard.tv.settings.PinyinCheck
 import app.orchard.tv.settings.Restricted
 import app.orchard.tv.settings.RestrictedKind
 import app.orchard.tv.settings.RestrictedRules
@@ -77,9 +77,13 @@ class PhoneServer private constructor(private val context: Context, private val 
             when {
                 path == "/" -> newFixedLengthResponse(Response.Status.OK, "text/html; charset=utf-8", page())
                 session.method == Method.POST && path == "/api/kids/unlock" -> {
-                    val token = solveMath(form(session)["pin"])
-                    val ok = token != null
-                    json(state().put("saved", ok).put("pinRight", ok).apply { if (token != null) put("pinToken", token) })
+                    val f = form(session)
+                    val (result, token) = answerCheck(f["q"], f["pin"])
+                    json(
+                        state().put("saved", token != null).put("pinRight", token != null)
+                            .put("pinWrong", result == PinyinCheck.Result.Wrong)
+                            .apply { if (token != null) put("pinToken", token) },
+                    )
                 }
                 session.method == Method.POST && path == "/api/kids/allow" -> {
                     val minutes = form(session)["minutes"]?.toIntOrNull()
@@ -526,36 +530,39 @@ class PhoneServer private constructor(private val context: Context, private val 
     }
 
     /**
-     * Parental math verification from the phone. Answering [mathChallenge] mints a short-lived
-     * token sent in X-Aerial-Pin for subsequent requests; five wrong answers in a row pause for
-     * a minute and every wrong answer rotates the challenge.
+     * The parental check from the phone, by the same rules as on the TV ([PinyinCheck]). Passing
+     * it mints a short-lived token sent in X-Aerial-Pin for subsequent requests.
      */
     @Synchronized
     private fun pinOk(token: String?): Boolean {
         val now = SystemClock.elapsedRealtime()
-        return AerialSettings.pinSet && !token.isNullOrEmpty() && token == mathToken && now < mathTokenUntil
+        return AerialSettings.pinSet && !token.isNullOrEmpty() && token == checkToken && now < checkTokenUntil
     }
 
+    /** [question] is the reading the page showed: an answer to one already gone counts for nothing. */
     @Synchronized
-    private fun solveMath(answer: String?): String? {
-        val now = SystemClock.elapsedRealtime()
-        if (!AerialSettings.pinSet || answer.isNullOrBlank() || now < pinRestUntil) return null
-        if (mathChallenge.matches(answer)) {
-            pinMisses = 0
-            mathChallenge = MathChallenge.next(previous = mathChallenge)
-            mathToken = UUID.randomUUID().toString()
-            mathTokenUntil = now + 30 * 60_000L
-            return mathToken
-        }
-        mathChallenge = MathChallenge.next(previous = mathChallenge)
-        if (++pinMisses >= 5) { pinMisses = 0; pinRestUntil = now + 60_000L }
-        return null
+    private fun answerCheck(question: String?, pick: String?): Pair<PinyinCheck.Result?, String?> {
+        if (!AerialSettings.pinSet || question != phoneCheck.challenge.pinyin) return null to null
+        val result = phoneCheck.answer(pick?.singleOrNull() ?: return null to null)
+        if (result != PinyinCheck.Result.Passed) return result to null
+        val token = UUID.randomUUID().toString()
+        checkToken = token
+        checkTokenUntil = SystemClock.elapsedRealtime() + 30 * 60_000L
+        return result to token
     }
-    private var mathChallenge = MathChallenge.next()
-    private var mathToken: String? = null
-    private var mathTokenUntil = 0L
-    private var pinMisses = 0
-    private var pinRestUntil = 0L
+    private var checkToken: String? = null
+    private var checkTokenUntil = 0L
+
+    @Synchronized
+    private fun checkState(): JSONObject {
+        phoneCheck.expire()
+        return JSONObject()
+            .put("pinyin", phoneCheck.challenge.pinyin)
+            .put("options", JSONArray(phoneCheck.challenge.options.map { it.toString() }))
+            .put("step", phoneCheck.solved + 1)
+            .put("total", PinyinCheck.ROUNDS)
+            .put("restMs", phoneCheck.restMs)
+    }
 
     /** Kids and Elders mode as the page shows it: on or not, the day's time, a lock. */
     private fun kidsState(): JSONObject {
@@ -566,8 +573,7 @@ class PhoneServer private constructor(private val context: Context, private val 
             .put("active", r.active)
             .put("kind", r.kind.key)
             .put("pinSet", AerialSettings.pinSet)
-            .put("pinArrows", false)
-            .put("mathQuestion", synchronized(this) { mathChallenge.expression })
+            .put("check", checkState())
             .put("usedMin", r.usage.usedMs / 60_000L)
             .put("limitMin", r.limitToday(now))
             .put("allowUntil", r.usage.allowUntil.takeIf { it > now } ?: 0L)
@@ -632,6 +638,8 @@ class PhoneServer private constructor(private val context: Context, private val 
     companion object {
         const val PORT = 8790
         private const val TAG = "AerialPhone"
+        /** Kept while Aerial runs: opening the page anew does not end the pause after a wrong answer. */
+        private val phoneCheck = PinyinCheck(SystemClock::elapsedRealtime)
         /** Enough for a batch of phone photos at full size. */
         private const val MAX_UPLOAD = 200L * 1024 * 1024
         private const val MAX_FORM_BODY = 64L * 1024

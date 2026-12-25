@@ -211,12 +211,13 @@
     <string name="st_pin">Батьківська перевірка</string>
     <string name="st_pin_off">Вимк.</string>
     <string name="st_pin_on">Увімк.</string>
-    <string name="st_pin_hint">Просить розв’язати приклад на множення перед відкриттям налаштувань, поверненням прихованих застосунків і в дитячому режимі.</string>
+    <string name="st_pin_hint">Просить вибрати ієрогліф за піньїнем перед відкриттям налаштувань, поверненням прихованих застосунків і в дитячому режимі.</string>
     <string name="pin_enter">Батьківська перевірка</string>
-    <string name="pin_enter_hint">Введіть відповідь цифровими клавішами або з клавіатури нижче.</string>
+    <string name="pin_enter_hint">Виберіть ієрогліф із цим читанням. Потрібно три правильні відповіді поспіль.</string>
     <string name="pin_create">Увімкнути перевірку</string>
-    <string name="pin_create_hint">Розв’яжіть приклад на множення, щоб увімкнути батьківську перевірку.</string>
-    <string name="pin_wrong">Неправильна відповідь. Спробуйте новий приклад.</string>
+    <string name="pin_create_hint">Виберіть ієрогліф із цим читанням тричі поспіль, щоб увімкнути перевірку.</string>
+    <string name="pin_step">Запитання %1$d з %2$d</string>
+    <string name="pin_wrong">Неправильно, почніть з першого запитання. Зачекайте %1$d с.</string>
     <string name="weather_clear">Ясно</string>
     <string name="weather_partly_cloudy">Мінлива хмарність</string>
     <string name="weather_cloudy">Хмарно</string>
@@ -315,7 +316,6 @@
     <string name="kids_blocked">«%s» тут недоступний</string>
     <string name="kids_warn">Лишилося %d хв</string>
     <string name="kids_warn_break">Перерва за %d хв</string>
-    <string name="a11y_delete">Видалити</string>
     <string name="cc_about">Про Aerial</string>
     <string name="cc_about_update">Оновлення</string>
     <string name="cc_about_latest">Остання версія</string>

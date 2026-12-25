@@ -219,12 +219,13 @@
     <string name="st_pin">Parental Check</string>
     <string name="st_pin_off">Off</string>
     <string name="st_pin_on">On</string>
-    <string name="st_pin_hint">Asks a multiplication problem before TV settings open, before hidden apps come back, and in Kids mode.</string>
+    <string name="st_pin_hint">Asks to match pinyin with Chinese characters before TV settings open, before hidden apps come back, and in Kids mode.</string>
     <string name="pin_enter">Parental Check</string>
-    <string name="pin_enter_hint">Solve the multiplication with the number keys or the keypad below.</string>
+    <string name="pin_enter_hint">Pick the character with this reading. Three in a row to pass.</string>
     <string name="pin_create">Turn On Parental Check</string>
-    <string name="pin_create_hint">Solve this multiplication problem to turn on parental verification.</string>
-    <string name="pin_wrong">Wrong answer. Try the new problem.</string>
+    <string name="pin_create_hint">Pick the character with this reading, three in a row, to turn on Parental Check.</string>
+    <string name="pin_step">Question %1$d of %2$d</string>
+    <string name="pin_wrong">Wrong, back to the first question. Try again in %1$d s.</string>
     <string name="weather_clear">Clear</string>
     <string name="weather_partly_cloudy">Partly Cloudy</string>
     <string name="weather_cloudy">Cloudy</string>
@@ -323,7 +324,6 @@
     <string name="kids_blocked">%s is not allowed here</string>
     <string name="kids_warn">%d min of TV left</string>
     <string name="kids_warn_break">A break in %d min</string>
-    <string name="a11y_delete">Delete</string>
     <string name="cc_about">About Aerial</string>
     <string name="cc_about_update">Software Update</string>
     <string name="cc_about_latest">Up to Date</string>
