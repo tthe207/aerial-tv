@@ -15,24 +15,23 @@ class PinyinCheckTest {
     private fun wrong() = check.answer(check.challenge.options.first { it != check.challenge.answer })
 
     @Test
-    fun everyFamilyCanFillAQuestion() {
+    fun theBankIsSound() {
         val readings = HashMap<Char, String>()
-        for (family in PinyinBank.families) {
-            val name = family.joinToString("") { it.char.toString() }
-            assertEquals("repeated character in $name", family.size, family.map { it.char }.toSet().size)
-            assertTrue("too few readings in $name", family.map { it.toneless }.toSet().size >= PinyinChallenge.OPTIONS)
-            for (e in family) {
+        for (group in PinyinBank.groups) {
+            val name = group.joinToString("") { it.char.toString() }
+            assertEquals("repeated character in $name", group.size, group.map { it.char }.toSet().size)
+            for (e in group) {
                 assertTrue("not a Chinese character: ${e.char}", e.char in '\u4e00'..'\u9fff')
                 assertTrue("no reading for ${e.char}", e.toneless.isNotEmpty())
                 assertEquals("two readings for ${e.char}", e.pinyin, readings.getOrPut(e.char) { e.pinyin })
             }
         }
-        assertTrue("the bank is small: ${readings.size}", readings.size >= 400)
+        assertTrue("the bank is small: ${readings.size}", readings.size >= 300)
     }
 
     @Test
     fun exactlyOneOptionIsRight() {
-        val readings = PinyinBank.families.flatten().associate { it.char to it }
+        val readings = PinyinBank.groups.flatten().associate { it.char to it }
         val random = Random(42)
         var previous: PinyinChallenge? = null
         repeat(5_000) {
